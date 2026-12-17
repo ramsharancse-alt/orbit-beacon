@@ -4,7 +4,7 @@ The full story, rules are in the task document. This is just the checklist.
 Use these IDs in your README.
 
 ## Level 0:
-- [ ] L0.1 Read everything. 
+- [y] L0.1 Read everything. 
 - [ ] L0.2 Fix and explain.
 - [ ] L0.3 Add a risk table
 
