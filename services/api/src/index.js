@@ -1,6 +1,5 @@
 const express = require('express');
 const cors = require('cors');
-const _ = require('lodash');
 
 const config = require('./config');
 const pool = require('./db');
@@ -8,26 +7,34 @@ const redis = require('./redis');
 const { validateOrder, formatOrder } = require('./utils');
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: process.env.CORS_ORIGIN || '*'}));
 app.use(express.json());
 
-console.log('Starting Beacon API with config:', JSON.stringify(config));
-
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
+app.get('/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    await redis.ping();
+    res.json({status: 'ok'});
+  } catch(e) {
+    console.error('Healthcheck failed:', e.message);
+    res.status(503).json({ status: 'unhealthy '});
+  }
 });
 
 app.get('/api/orders', async (req, res) => {
   try {
     let sql = 'SELECT * FROM orders';
+    const params = [];
     if (req.query.status) {
-      sql += " WHERE status = '" + req.query.status + "'";
+      sql += ' WHERE status = $1';
+      params.push(req.query.status);
     }
     sql += ' ORDER BY id DESC LIMIT 100';
-    const result = await pool.query(sql);
+    const result = await pool.query(sql, params);
     res.json(result.rows.map(formatOrder));
   } catch (e) {
-    res.status(500).json({ error: e.message, stack: e.stack });
+    console.error(e);
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -39,7 +46,7 @@ app.get('/api/orders/:id', async (req, res) => {
     }
     res.json(formatOrder(result.rows[0]));
   } catch (e) {
-    res.status(500).json({ error: e.message, stack: e.stack });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -49,7 +56,6 @@ app.post('/api/orders', async (req, res) => {
     return res.status(400).json({ error: check.error });
   }
   try {
-    const data = _.pick(req.body, ['customer', 'item']);
     const result = await pool.query(
       'INSERT INTO orders (customer, item) VALUES ($1, $2) RETURNING *',
       [data.customer, data.item]
@@ -58,7 +64,7 @@ app.post('/api/orders', async (req, res) => {
     await redis.lPush('order_events', JSON.stringify({ id: order.id, item: order.item, distanceKm: 2 }));
     res.status(201).json(formatOrder(order));
   } catch (e) {
-    res.status(500).json({ error: e.message, stack: e.stack });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 

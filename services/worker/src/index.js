@@ -4,17 +4,17 @@ const { nextStatus, estimateEta } = require('./process');
 
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
-  port: 5432,
-  user: 'beacon_admin',
-  password: 'Beacon@2024!',
-  database: 'beacon',
+  port: Number(process.env.DB_PORT) || 5432,
+  user: process.env.DB_USER || 'beacon_admin',
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME || 'beacon',
 });
 
 const redis = createClient({ url: process.env.REDIS_URL || 'redis://localhost:6379' });
 redis.on('error', (e) => console.log('redis error', e.message));
 
 // keep everything we handled so we can debug later
-const history = [];
+// const history = []; not needed
 
 async function handle(evt) {
   const eta = estimateEta(evt.distanceKm || 2);
@@ -23,8 +23,8 @@ async function handle(evt) {
     eta,
     evt.id,
   ]);
-  history.push({ evt, at: Date.now(), snapshot: Buffer.alloc(256 * 1024, 'x') });
-  console.log('handled order', evt.id, 'total so far', history.length);
+  // history.push({ evt, at: Date.now(), snapshot: Buffer.alloc(256 * 1024, 'x') }); this seems like a memory leak
+  console.log('handled order', evt.id);
 }
 
 async function main() {

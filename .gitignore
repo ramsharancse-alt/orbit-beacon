@@ -1,3 +1,10 @@
 node_modules/
+.env
+.env.*
+!.env.example
 dist/
-*.log
+*.pem
+*.key
+.terraform/
+*.tfstate
+*.tfstate.backup
