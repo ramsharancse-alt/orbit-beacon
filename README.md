@@ -39,3 +39,20 @@ The API listens on port 3000 and the frontend on 8080.
 Fork this repo and start working... Put your GitHub username in your `/version` endpoint, as the task asks.
 
 Good luck... Continue weaving..
+
+## Level 0: Risk Table (L0.3)
+
+| Problem | Severity | How Found | What I Did |
+| :--- | :--- | :--- | :--- |
+| `services/api/.env.production` committed with DB password and `GITHUB_TOKEN` | High | File tree & manual inspection | Deleted file with `git rm`, updated `.gitignore` to ignore `.env*` (except `.env.example`), and noted that leaked tokens must be rotated |
+| SQL Injection in `GET /api/orders` (`req.query.status` concatenated into SQL) | High | Code review of `services/api/src/index.js` | Replaced string concatenation with a parameterized query (`WHERE status = $1`) |
+| Secrets printed to stdout via `console.log(..., JSON.stringify(config))` | High | Code review of `services/api/src/index.js` | Removed the config dump from startup logs |
+| Hardcoded DB credentials and `jwtSecret` in API and Worker | High | Code review of `config.js` and `worker/src/index.js` | Moved all credentials and config values to `process.env` |
+| Stored XSS in frontend (`li.innerHTML` with unescaped customer/item fields) | High | Code review of `services/frontend/src/app.js` | Replaced `innerHTML` with `document.createElement()` and `.textContent` |
+| Worker memory leak (`Buffer.alloc(256 * 1024)` pushed to `history` array per order) | High | Code review of `services/worker/src/index.js` | Removed the `history` array and buffer allocation |
+| Vulnerable dependencies (`lodash@4.17.15`, outdated `express@4.17.1`) | High | Inspection of `services/api/package.json` | Uninstalled `lodash` (replaced `_.pick` with destructuring) and upgraded `express` to `4.22.3` |
+| Hardcoded `http://localhost:3000/api` URL in frontend | High | Code review of `services/frontend/src/app.js` | Deferred to Level 1: will switch to `/api` once Nginx reverse proxy is configured |
+| Path traversal in `services/frontend/serve.js` (`path.join(root, req.url)`) | High | Code review of `services/frontend/serve.js` | Deferred to Level 1: `serve.js` will be replaced by Nginx serving static `dist/` files in production |
+| Stack traces returned in 500 error responses (`stack: e.stack`) | Medium | Code review of `services/api/src/index.js` | Logged errors server-side and returned a generic `{ error: 'Internal server error' }` |
+| Fake `/health` endpoint (always returns `200` without checking DB/Redis) | Medium | Code review of `services/api/src/index.js` | Updated `/health` to run `SELECT 1` on Postgres and `ping()` on Redis, returning `503` on failure |
+| Non-idempotent SQL migrations (`migrate.js` re-runs all `.sql` files and crashes) | Medium | Code review of `services/api/src/migrate.js` | Deferred to Level 1: will track applied migrations in a `schema_migrations` table when containerizing startup |
