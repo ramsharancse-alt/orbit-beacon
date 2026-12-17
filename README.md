@@ -47,7 +47,7 @@ Good luck... Continue weaving..
 
 ## Level 0: Risk Table (L0.3)
 
-| Problem | Severity | How Found | What I Did |
+| Problem | Severity | How I Found it | What I Did |
 | :--- | :--- | :--- | :--- |
 | `services/api/.env.production` committed with DB password and `GITHUB_TOKEN` | High | File tree & manual inspection | Deleted file with `git rm`, updated `.gitignore` to ignore `.env*` (except `.env.example`), and noted that leaked tokens must be rotated |
 | SQL Injection in `GET /api/orders` (`req.query.status` concatenated into SQL) | High | Code review of `services/api/src/index.js` | Replaced string concatenation with a parameterized query (`WHERE status = $1`) |
