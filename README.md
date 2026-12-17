@@ -40,6 +40,11 @@ Fork this repo and start working... Put your GitHub username in your `/version` 
 
 Good luck... Continue weaving..
 
+### Why Some Items Were Deferred (L0.2)
+* **Frontend API URL (`localhost:3000`) & `serve.js` path traversal:** Left as-is in Level 0 so the app still runs locally without Nginx; both will be resolved in Level 1 when Nginx serves `dist/` and proxies `/api`.
+* **Non-idempotent SQL migrations:** Deferred to Level 1 so the migration runner can be integrated cleanly into the containerized startup flow.
+* **Leaked `GITHUB_TOKEN` in Git history:** Removed from the working tree via `git rm`, and noted that in a real production repo this token must be rotated immediately and scrubbed from Git history (e.g., with `git filter-repo`).
+
 ## Level 0: Risk Table (L0.3)
 
 | Problem | Severity | How Found | What I Did |
