@@ -61,3 +61,38 @@ Good luck... Continue weaving..
 | Stack traces returned in 500 error responses (`stack: e.stack`) | Medium | Code review of `services/api/src/index.js` | Logged errors server-side and returned a generic `{ error: 'Internal server error' }` |
 | Fake `/health` endpoint (always returns `200` without checking DB/Redis) | Medium | Code review of `services/api/src/index.js` | Updated `/health` to run `SELECT 1` on Postgres and `ping()` on Redis, returning `503` on failure |
 | Non-idempotent SQL migrations (`migrate.js` re-runs all `.sql` files and crashes) | Medium | Code review of `services/api/src/migrate.js` | Deferred to Level 1: will track applied migrations in a `schema_migrations` table when containerizing startup |
+
+## Level 1: Containerization & Nginx
+
+### Architecture
+```mermaid
+flowchart LR
+    U[Browser] --> N[Nginx / Frontend :8080]
+    N -->|"/"| S[Static dist/]
+    N -->|"/api/*"| A[API :3000]
+    A --> P[(PostgreSQL)]
+    A --> R[(Redis)]
+    R --> W[Worker]
+    W --> P
+```
+
+* **Network Isolation:** Only `frontend` (Nginx) publishes a host port (`8080`). `postgres` and `redis` run on an `internal: true` Docker network with no exposed host ports, and `api` is only reachable through Nginx on the internal network.
+* **Security & Reliability:** Pinned base images (`node:24.22.3-alpine`, `nginx:1.30-alpine`), multi-stage builds, non-root users (`appuser` / `nginx`), `.dockerignore` files, `HEALTHCHECK`s on `api`, `frontend`, `postgres`, and `redis`, transactional idempotent migrations (`schema_migrations`), and Nginx rate limiting (`10r/s`, `burst=20`), gzip, security headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`), `server_tokens off`, caching (`no-store` for `index.html`, `1h` for static assets), and custom `50x.html`.
+* **Build Metadata:** `/api/version` returns `GIT_SHA`, `BUILD_TIME`, and `GITHUB_USER` injected via Docker `--build-arg`.
+
+### Image Sizes (Before vs. After)
+| Service | Before (Disk / Content) | After (Disk / Content) | Reduction |
+| :--- | :--- | :--- | :--- |
+| `api` (`orbit-beacon-api`) | 1.59 GB / 401 MB | 256 MB / 63.6 MB | ~84% |
+| `migrate` (`orbit-beacon-migrate`) | — | 256 MB / 63.6 MB | Shares `api` image build |
+| `worker` (`orbit-beacon-worker`) | — | 250 MB / 62.8 MB | Multi-stage Alpine |
+| `frontend` (`orbit-beacon-frontend`) | — | 101 MB / 28.5 MB | Multi-stage Alpine |
+| `postgres:16-alpine` | — | 435 MB / 120 MB | Official Alpine |
+| `redis:7-alpine` | — | 58.5 MB / 16.9 MB | Official Alpine |
+
+### Run Locally
+```powershell
+cp .env.example .env
+$env:GIT_SHA = (git rev-parse --short HEAD)$env:BUILD_TIME = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+docker compose up -d --build
+```

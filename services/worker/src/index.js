@@ -42,4 +42,7 @@ async function main() {
   }
 }
 
-main();
+main().catch((e) => {
+  console.error('Worker startup failed:', e);
+  process.exit(1);
+});
