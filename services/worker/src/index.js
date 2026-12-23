@@ -1,6 +1,13 @@
+const fs = require('fs');
 const { createClient } = require('redis');
 const { Pool } = require('pg');
 const { nextStatus, estimateEta } = require('./process');
+
+const HEARTBEAT_FILE = '/tmp/worker.heartbeat';
+
+function touchHeartbeat() {
+  fs.writeFileSync(HEARTBEAT_FILE, String(Date.now()));
+}
 
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
@@ -29,6 +36,7 @@ async function handle(evt) {
 
 async function main() {
   await redis.connect();
+  touchHeartbeat();
   console.log('worker started');
   while (true) {
     try {
@@ -36,6 +44,7 @@ async function main() {
       if (res) {
         await handle(JSON.parse(res.element));
       }
+      touchHeartbeat();
     } catch (e) {
       console.log('error:', e.message);
     }

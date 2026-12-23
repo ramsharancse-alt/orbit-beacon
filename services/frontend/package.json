@@ -4,6 +4,8 @@
   "description": "Beacon order board (static site)",
   "scripts": {
     "build": "node build.js",
-    "start": "node serve.js"
+    "start": "node serve.js",
+    "test": "node --test",
+    "lint": "node --check src/app.js && node --check build.js && node --check serve.js && node --check test/build.test.js"
   }
 }

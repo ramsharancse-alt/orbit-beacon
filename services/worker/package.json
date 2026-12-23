@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test",
-    "lint": "echo \"no linter set up yet\""
+    "lint": "node --check src/index.js && node --check src/process.js && node --check test/process.test.js"
   },
   "dependencies": {
     "pg": "8.11.3",

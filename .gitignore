@@ -8,3 +8,7 @@ dist/
 .terraform/
 *.tfstate
 *.tfstate.backup
+.last_good_tag
+*.log
+trivy-report*.json
+gitleaks-report*.json

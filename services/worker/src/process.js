@@ -11,7 +11,7 @@ function nextStatus(current) {
 // rough delivery time in minutes
 function estimateEta(distanceKm) {
   const base = 8 + distanceKm * 3;
-  const jitter = Math.floor(Math.random() * 4); // traffic
+  const jitter = Math.floor(Math.random() * 3); // traffic (0-2 min)
   return base + jitter;
 }
 

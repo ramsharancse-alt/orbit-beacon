@@ -96,3 +96,41 @@ cp .env.example .env
 $env:GIT_SHA = (git rev-parse --short HEAD)$env:BUILD_TIME = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 docker compose up -d --build
 ```
+
+## Level 2: CI/CD Pipeline (Jenkins)
+
+### CI/CD Flow
+```mermaid
+flowchart LR
+    GH["GitHub Push Webhook"] --> CO["Checkout & Metadata (GIT_SHA, BUILD_TIME)"]
+    CO --> LT["Lint & Unit Tests (api, worker, frontend)"]
+    LT --> SS["Secret Scan (Gitleaks)"]
+    SS --> BD["Build SHA-Tagged Images"]
+    BD --> TV["Image Scan (Trivy HIGH/CRITICAL Gate)"]
+    TV --> PU["Push to Registry"]
+    PU --> DP["SSH Deploy (scripts/deploy.sh)"]
+    DP --> SM{"Healthcheck & Smoke Tests Pass?"}
+    SM -->|Yes| OK["Save .last_good_tag & Succeed"]
+    SM -->|No| RB["Auto-Rollback to .last_good_tag & Fail Build"]
+```
+
+### Pipeline Stages (`Jenkinsfile`)
+1. **Checkout & Metadata (L2.1, L2.4):** Triggered via GitHub push webhook (`githubPush()`). Computes short `GIT_SHA` and UTC `BUILD_TIME`.
+2. **Lint & Test (L2.2):** Runs `npm ci`, `npm run lint` (`node --check`), and `npm test` (`node --test`) for `services/api`, `services/worker`, and `services/frontend` (uses native Node if present, or `node:24.22.3-alpine`).
+3. **Secret Scan (L2.3):** Runs Gitleaks (`--no-git --redact`) against the checked-out working tree to block leaked credentials before building images.
+4. **Build Images (L2.4):** Builds `orbit-beacon-api`, `orbit-beacon-worker`, and `orbit-beacon-frontend` tagged with `${GIT_SHA}` and passes `GIT_SHA`, `BUILD_TIME`, and `GITHUB_USER` to the API image.
+5. **Image Scan (L2.5):** Scans all three SHA-tagged images with Trivy (`--severity HIGH,CRITICAL --exit-code 1`). Any `HIGH` or `CRITICAL` vulnerability fails the pipeline before push.
+6. **Push to Registry (L2.6):** Authenticates via Jenkins credentials (`--password-stdin`) and pushes SHA-tagged images to `REGISTRY_NAMESPACE` (defaults to `ghcr.io/ramsharancse-alt`, configurable via Jenkins env var).
+7. **Deploy & Smoke Test (L2.7, L2.8):** Copies `docker-compose.prod.yml` and `scripts/deploy.sh` to the VM over SSH, pulls the new SHA tag, runs `docker compose -f docker-compose.prod.yml up -d`, verifies container health (including the worker `/tmp/worker.heartbeat` check), and smoke-tests `/api/health`, `/api/orders`, and `/api/version` (matching `GIT_SHA`).
+8. **Post Cleanup (L2.10):** Always logs out of Docker, removes local SHA build images on the Jenkins agent, cleans the workspace (`cleanWs()`), and enforces timestamps, build timeout, no concurrent builds, and log rotation.
+
+### Required Jenkins Credentials (L2.9)
+| Credential ID | Kind | Purpose |
+| :--- | :--- | :--- |
+| `registry-creds` | Username with password | Container registry username & Personal Access Token (e.g., GHCR PAT with `write:packages` + `read:packages`) |
+| `deploy-ssh-key` | SSH Username with private key | Private key for SSH/SCP access to the target cloud VM |
+| `deploy-host` | Secret text | Target VM hostname or IP address |
+| `deploy-user` | Secret text | SSH username on the target VM |
+
+### Automatic Rollback Mechanism (L2.8)
+`scripts/deploy.sh` records every verified commit SHA in `.last_good_tag` on the VM (falling back to the currently running `api` container tag if `.last_good_tag` does not yet exist). If the new release fails container healthchecks or any smoke test (`/api/health`, `/api/orders`, or `/api/version` commit match), `deploy.sh` logs recent container output, automatically redeploys `.last_good_tag`, re-runs the smoke tests against the restored release, and exits non-zero so Jenkins still flags the build as failed.
